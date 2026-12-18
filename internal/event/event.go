@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 )
@@ -63,7 +64,16 @@ func (d *dispatcher) Dispatch(ctx context.Context, ev Event) error {
 	defer d.RUnlock()
 	var errs []error
 	for _, h := range d.handlers[ev.Name] {
-		if err := h.Listen(ctx, ev); err != nil {
+		err := func() (err error) {
+			defer func() {
+				if r := recover(); r != nil {
+					err = panicError{value: r}
+				}
+			}()
+			err = h.Listen(ctx, ev)
+			return
+		}()
+		if err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -79,4 +89,12 @@ func (d *dispatcher) RemoveListener(event Name, l Listener) {
 	d.handlers[event] = slices.DeleteFunc(d.handlers[event], func(ll Listener) bool {
 		return l == ll
 	})
+}
+
+type panicError struct {
+	value any
+}
+
+func (pe panicError) Error() string {
+	return fmt.Sprintf("panic: %v", pe.value)
 }
