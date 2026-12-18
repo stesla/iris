@@ -65,6 +65,11 @@ func (d *dispatcher) Dispatch(ctx context.Context, ev Event) error {
 	var errs []error
 	for _, h := range d.handlers[ev.Name] {
 		err := func() (err error) {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			default:
+			}
 			defer func() {
 				if r := recover(); r != nil {
 					err = panicError{value: r}

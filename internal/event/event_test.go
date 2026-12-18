@@ -65,3 +65,14 @@ func TestRemoveListener(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, called)
 }
+
+func TestDispatchWithCanceledContext(t *testing.T) {
+	bus := NewDispatcher()
+	bus.ListenFunc(testEvent, func(context.Context, Event) error {
+		panic("should not be called")
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := bus.Dispatch(ctx, Event{testEvent, 42})
+	require.EqualError(t, err, context.Canceled.Error())
+}
