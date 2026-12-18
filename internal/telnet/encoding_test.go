@@ -41,7 +41,7 @@ func TestTransmitBinary(t *testing.T) {
 
 	handler := &TransmitBinaryHandler{}
 	telnet.RegisterHandler(handler)
-	dispatch(telnet.Context(), event.Event{
+	dispatch(telnet, event.Event{
 		Name: EventOption,
 		Data: OptionData{OptionState: &optionState{opt: TransmitBinary, them: qYes, us: qYes}, ResolvedThem: true, ResolvedUs: true},
 	})
@@ -57,11 +57,11 @@ func TestTransmitBinary(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []byte{IAC, IAC, 254, 253}, output.Bytes()[:n+1])
 
-	dispatch(telnet.Context(), event.Event{
+	dispatch(telnet, event.Event{
 		Name: EventOption,
 		Data: OptionData{OptionState: &optionState{opt: TransmitBinary, them: qNo, us: qNo}, ResolvedThem: true, ResolvedUs: true},
 	})
-	dispatch(telnet.Context(), event.Event{
+	dispatch(telnet, event.Event{
 		Name: EventOption,
 		Data: OptionData{OptionState: &optionState{opt: SuppressGoAhead, them: qYes, us: qYes}, ResolvedThem: true, ResolvedUs: true},
 	})
@@ -81,7 +81,7 @@ func TestTransmitBinary(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []byte{encoding.ASCIISub, encoding.ASCIISub, encoding.ASCIISub}, output.Bytes())
 
-	dispatch(telnet.Context(), event.Event{
+	dispatch(telnet, event.Event{
 		Name: EventOption,
 		Data: OptionData{OptionState: &optionState{opt: TransmitBinary, them: qYes, us: qYes}, ResolvedThem: true, ResolvedUs: true},
 	})

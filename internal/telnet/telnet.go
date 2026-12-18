@@ -14,8 +14,8 @@ type Conn interface {
 	net.Conn
 	Encodable
 	event.Dispatcher
+	context.Context
 
-	Context() context.Context
 	GetOption(byte) OptionState
 	RegisterHandler(Handler)
 	SendGoAhead() error
@@ -26,8 +26,8 @@ type Conn interface {
 type conn struct {
 	net.Conn
 	event.Dispatcher
+	context.Context
 
-	ctx             context.Context
 	options         OptionMap
 	readNoEnc       *reader
 	read            io.Reader
@@ -58,21 +58,31 @@ func getOption(ctx context.Context, opt byte) OptionState {
 	return options.Get(opt)
 }
 
+func (c *conn) Value(key any) any {
+	switch key {
+	case KeyDispatcher:
+		return c.Dispatcher
+	case KeyEncodable:
+		return c
+	case KeyOptionMap:
+		return c.options
+	default:
+		return c.Context.Value(key)
+	}
+}
+
 func wrap(ctx context.Context, c net.Conn) *conn {
 	dispatcher := event.NewDispatcher()
 	options := NewOptionMap()
 	cc := &conn{
 		Conn:       c,
+		Context:    ctx,
 		Dispatcher: dispatcher,
 		options:    options,
-		ctx:        ctx,
 	}
-	cc.ctx = context.WithValue(cc.ctx, KeyDispatcher, dispatcher)
-	cc.ctx = context.WithValue(cc.ctx, KeyOptionMap, options)
-	cc.ctx = context.WithValue(cc.ctx, KeyEncodable, cc)
-	cc.readNoEnc = &reader{in: c, ctx: cc.ctx}
-	cc.writeNoEnc = &writer{out: c, ctx: cc.ctx}
-	setEncoding(cc.ctx, ASCII)
+	cc.readNoEnc = &reader{in: c, ctx: cc}
+	cc.writeNoEnc = &writer{out: c, ctx: cc}
+	setEncoding(cc, ASCII)
 	dispatcher.Listen(EventNegotation, options)
 	dispatcher.ListenFunc(EventSend, cc.handleSend)
 	return cc
@@ -94,8 +104,6 @@ func (c *conn) handleSend(_ context.Context, ev event.Event) error {
 	return err
 }
 
-func (c *conn) Context() context.Context { return c.ctx }
-
 func (c *conn) Read(p []byte) (n int, err error) {
 	return c.read.Read(p)
 }
@@ -110,7 +118,7 @@ func (c *conn) GetOption(opt byte) OptionState {
 }
 
 func (c *conn) RegisterHandler(h Handler) {
-	h.Register(c.ctx)
+	h.Register(c)
 }
 
 func (c *conn) SendGoAhead() error {
