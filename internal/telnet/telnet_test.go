@@ -172,6 +172,23 @@ func TestReadCommand(t *testing.T) {
 	}
 }
 
+func TestSubnegotiationExceeded(t *testing.T) {
+	data := []byte{'h', 'i', IAC, SB, Echo}
+	data = append(data, bytes.Repeat([]byte("x"), sbdataMaxLength+1)...)
+	data = append(data, IAC, SE, 'b', 'y', 'e')
+	tcp := &mockConn{Reader: bytes.NewReader(data), Writer: io.Discard}
+	telnet := wrap(context.Background(), tcp)
+	buf := make([]byte, bufsize)
+	n, err := telnet.Read(buf)
+	assert.NoError(t, err)
+	assert.Equal(t, 2, n)
+	assert.Equal(t, "hi", string(buf[:n]))
+	n, err = telnet.Read(buf)
+	assert.Equal(t, 3, n)
+	assert.Equal(t, "bye", string(buf[:n]))
+	require.Equal(t, ErrSubnegotiationExceeded, err)
+}
+
 func TestSuppressGoAhead(t *testing.T) {
 	var output bytes.Buffer
 	tcp := &mockConn{Writer: &output}

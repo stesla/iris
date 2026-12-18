@@ -2,6 +2,7 @@ package telnet
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 
@@ -157,6 +158,18 @@ type reader struct {
 	sbdata []byte
 }
 
+const sbdataMaxLength = 4096
+
+var ErrSubnegotiationExceeded = errors.New("subnegotiation limit exceeded")
+
+func (r *reader) appendToSBData(b byte) error {
+	if len(r.sbdata)+1 > sbdataMaxLength {
+		return ErrSubnegotiationExceeded
+	}
+	r.sbdata = append(r.sbdata, b)
+	return nil
+}
+
 func (r *reader) Read(p []byte) (n int, err error) {
 	if r.eof {
 		return 0, io.EOF
@@ -207,7 +220,6 @@ func (r *reader) Read(p []byte) (n int, err error) {
 				r.ds = decodeByte
 			case SB:
 				r.ds = decodeSB
-				r.sbdata = nil
 			case IAC:
 				copy()
 				r.ds = decodeByte
@@ -222,18 +234,19 @@ func (r *reader) Read(p []byte) (n int, err error) {
 			case IAC:
 				r.ds = decodeSBIAC
 			default:
-				r.sbdata = append(r.sbdata, buf[0])
+				err = r.appendToSBData(buf[0])
 			}
 		case decodeSBIAC:
 			switch buf[0] {
 			case IAC:
-				r.sbdata = append(r.sbdata, IAC)
+				err = r.appendToSBData(IAC)
 				r.ds = decodeSB
 			case SE:
 				dispatch(r.ctx, event.Event{Name: EventSubnegotiation, Data: Subnegotiation{
 					Opt:  r.sbdata[0],
 					Data: r.sbdata[1:],
 				}})
+				r.sbdata = nil
 				r.ds = decodeByte
 			}
 		}
