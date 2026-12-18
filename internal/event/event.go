@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 )
@@ -57,15 +58,19 @@ func (d *dispatcher) ListenFunc(event Name, fn ListenerFunc) (l Listener) {
 	return
 }
 
-func (d *dispatcher) Dispatch(ctx context.Context, ev Event) (err error) {
+func (d *dispatcher) Dispatch(ctx context.Context, ev Event) error {
 	d.RLock()
 	defer d.RUnlock()
+	var errs []error
 	for _, h := range d.handlers[ev.Name] {
-		if err = h.Listen(ctx, ev); err != nil {
-			return
+		if err := h.Listen(ctx, ev); err != nil {
+			errs = append(errs, err)
 		}
 	}
-	return
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	return nil
 }
 
 func (d *dispatcher) RemoveListener(event Name, l Listener) {

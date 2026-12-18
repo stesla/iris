@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -12,7 +13,7 @@ const testEvent Name = "test.event"
 func TestEventDispatch(t *testing.T) {
 	var event Event
 	bus := NewDispatcher()
-	bus.ListenFunc(testEvent, func(_ context.Context, ev Event) (err error) {
+	bus.ListenFunc(testEvent, func(_ context.Context, ev Event) error {
 		event = ev
 		return nil
 	})
@@ -20,6 +21,29 @@ func TestEventDispatch(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, testEvent, event.Name)
 	require.Equal(t, 42, event.Data)
+}
+
+func TestDispatchWithErrors(t *testing.T) {
+	var event Event
+	bus := NewDispatcher()
+	bus.ListenFunc(testEvent, func(context.Context, Event) error {
+		return errors.New("boom 1")
+	})
+	bus.ListenFunc(testEvent, func(_ context.Context, ev Event) error {
+		event = ev
+		return nil
+	})
+	bus.ListenFunc(testEvent, func(context.Context, Event) error {
+		return errors.New("boom 2")
+	})
+	err := bus.Dispatch(context.Background(), Event{testEvent, 42})
+	require.Error(t, err)
+	require.Equal(t, testEvent, event.Name)
+	require.Equal(t, 42, event.Data)
+	errs := err.(interface{ Unwrap() []error }).Unwrap()
+	require.Len(t, errs, 2)
+	require.EqualError(t, errs[0], "boom 1")
+	require.EqualError(t, errs[1], "boom 2")
 }
 
 func TestRemoveListener(t *testing.T) {
