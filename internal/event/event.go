@@ -86,9 +86,9 @@ func (d *dispatcher) Dispatch(ctx context.Context, ev Event) error {
 func (d *dispatcher) RemoveListener(event Name, l Listener) {
 	d.Lock()
 	defer d.Unlock()
-	d.handlers[event] = slices.DeleteFunc(d.handlers[event], func(ll Listener) bool {
-		return l == ll
-	})
+	if i := slices.Index(d.handlers[event], l); i >= 0 {
+		d.handlers[event] = slices.Delete(d.handlers[event], i, i+1)
+	}
 }
 
 type panicError struct {
