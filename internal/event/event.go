@@ -60,19 +60,31 @@ func (d *dispatcher) ListenFunc(event Name, fn ListenerFunc) (l Listener) {
 }
 
 func (d *dispatcher) Dispatch(ctx context.Context, ev Event) error {
-	d.RLock()
-	defer d.RUnlock()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+	}
+
+	handlers := func() (hs []Listener) {
+		d.RLock()
+		defer d.RUnlock()
+		hs = make([]Listener, len(d.handlers[ev.Name]))
+		copy(hs, d.handlers[ev.Name])
+		return
+	}()
+
 	var errs []error
-	for _, h := range d.handlers[ev.Name] {
+	for _, h := range handlers {
 		err := func() (err error) {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			default:
-			}
 			defer func() {
 				if r := recover(); r != nil {
-					err = panicError{value: r}
+					switch t := r.(type) {
+					case error:
+						err = fmt.Errorf("panic: %w", t)
+					default:
+						err = fmt.Errorf("panic: %v", t)
+					}
 				}
 			}()
 			err = h.Listen(ctx, ev)
@@ -82,8 +94,9 @@ func (d *dispatcher) Dispatch(ctx context.Context, ev Event) error {
 			errs = append(errs, err)
 		}
 	}
+
 	if len(errs) > 0 {
-		return errors.Join(errs...)
+		return DispatchError{errors: errs}
 	}
 	return nil
 }
@@ -96,10 +109,10 @@ func (d *dispatcher) RemoveListener(event Name, l Listener) {
 	}
 }
 
-type panicError struct {
-	value any
+type DispatchError struct {
+	errors []error
 }
 
-func (pe panicError) Error() string {
-	return fmt.Sprintf("panic: %v", pe.value)
+func (e DispatchError) Error() string {
+	return errors.Join(e.errors...).Error()
 }

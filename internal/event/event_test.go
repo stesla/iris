@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -32,11 +33,10 @@ func TestDispatchWithErrors(t *testing.T) {
 		return errors.New("boom 2")
 	})
 	err := bus.Dispatch(context.Background(), Event{testEvent, 42})
-	require.Error(t, err)
-	errs := err.(interface{ Unwrap() []error }).Unwrap()
-	require.Len(t, errs, 2)
-	require.EqualError(t, errs[0], "boom 1")
-	require.EqualError(t, errs[1], "boom 2")
+	require.IsType(t, DispatchError{}, err)
+	de := err.(DispatchError)
+	require.EqualError(t, de.errors[0], "boom 1")
+	require.EqualError(t, de.errors[1], "boom 2")
 }
 
 func TestDispatchWithPanic(t *testing.T) {
@@ -45,10 +45,47 @@ func TestDispatchWithPanic(t *testing.T) {
 		panic("at the disco")
 	})
 	err := bus.Dispatch(context.Background(), Event{testEvent, 42})
-	require.Error(t, err)
-	errs := err.(interface{ Unwrap() []error }).Unwrap()
-	require.Len(t, errs, 1)
-	require.EqualError(t, errs[0], "panic: at the disco")
+	require.EqualError(t, err, "panic: at the disco")
+}
+
+func TestDispatchWithCanceledContext(t *testing.T) {
+	bus := NewDispatcher()
+	bus.ListenFunc(testEvent, func(context.Context, Event) error {
+		panic("should not be called")
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := bus.Dispatch(ctx, Event{testEvent, 42})
+	require.Equal(t, err, context.Canceled)
+}
+
+func TestDispatchConcurrency(t *testing.T) {
+	bus := NewDispatcher()
+
+	results := make(chan Event, 50)
+
+	l := func(_ context.Context, ev Event) error {
+		results <- ev
+		return nil
+	}
+	bus.ListenFunc(testEvent, l)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 5; i++ {
+		wg.Go(func() { bus.ListenFunc(testEvent, l) })
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			event := Event{testEvent, id}
+			err := bus.Dispatch(context.Background(), event)
+			require.NoError(t, err)
+		}(i)
+	}
+	wg.Wait()
+
+	close(results)
+	require.GreaterOrEqual(t, len(results), 5)
+	require.LessOrEqual(t, len(results), 30)
 }
 
 func TestRemoveListener(t *testing.T) {
@@ -66,13 +103,12 @@ func TestRemoveListener(t *testing.T) {
 	require.False(t, called)
 }
 
-func TestDispatchWithCanceledContext(t *testing.T) {
+func TestRemoveListenerThatIsNotThere(t *testing.T) {
 	bus := NewDispatcher()
-	bus.ListenFunc(testEvent, func(context.Context, Event) error {
-		panic("should not be called")
+	l := ListenerFunc(func(context.Context, Event) error {
+		return nil
 	})
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	err := bus.Dispatch(ctx, Event{testEvent, 42})
-	require.EqualError(t, err, context.Canceled.Error())
+	require.NotPanics(t, func() {
+		bus.RemoveListener(testEvent, l)
+	})
 }
