@@ -57,8 +57,7 @@ func (m *optionMap) Listen(ctx context.Context, ev event.Event) error {
 }
 
 func (m *optionMap) set(opt OptionState) {
-	o := opt.(*optionState)
-	*m.m[o.opt] = *o
+	m.m[opt.Option()].copyFrom(opt)
 }
 
 type qState int
@@ -78,6 +77,14 @@ type optionState struct {
 	them      qState
 	allowUs   bool
 	us        qState
+}
+
+func (o *optionState) copyFrom(from OptionState) {
+	opt := from.(*optionState)
+	o.allowThem = opt.allowThem
+	o.allowUs = opt.allowUs
+	o.them = opt.them
+	o.us = opt.us
 }
 
 func (o *optionState) Allow(them, us bool) OptionState {
