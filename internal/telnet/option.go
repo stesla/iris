@@ -35,9 +35,6 @@ func NewOptionMap() OptionMap {
 	result := &optionMap{
 		m: make(map[byte]*optionState, math.MaxUint8),
 	}
-	for opt := range byte(math.MaxUint8) {
-		result.m[opt] = &optionState{opt: opt}
-	}
 	return result
 }
 
@@ -46,18 +43,25 @@ type optionMap struct {
 }
 
 func (m *optionMap) Get(opt byte) OptionState {
+	return m.get(opt)
+}
+
+func (m *optionMap) get(opt byte) *optionState {
+	if _, found := m.m[opt]; !found {
+		m.m[opt] = &optionState{opt: opt}
+	}
 	return m.m[opt]
 }
 
 func (m *optionMap) Listen(ctx context.Context, ev event.Event) error {
 	negotiation := ev.Data.(Negotiation)
-	opt := m.m[negotiation.Opt]
+	opt := m.get(negotiation.Opt)
 	opt.receive(ctx, negotiation.Cmd)
 	return nil
 }
 
 func (m *optionMap) set(opt OptionState) {
-	m.m[opt.Option()].copyFrom(opt)
+	m.get(opt.Option()).copyFrom(opt)
 }
 
 type qState int
