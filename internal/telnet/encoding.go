@@ -118,6 +118,9 @@ func (h *CharsetHandler) Unregister() {
 	d.RemoveListener(EventCharsetAccepted, h)
 	d.RemoveListener(EventSubnegotiation, h)
 	d.RemoveListener(EventOption, h)
+
+	h.enc = nil
+	h.requestedEncodings = nil
 }
 
 func (h *CharsetHandler) Listen(ctx context.Context, ev event.Event) error {
