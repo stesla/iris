@@ -18,7 +18,7 @@ type OptionData struct {
 	ResolvedUs   bool
 }
 
-const EventNegotation event.Name = "telnet.reader.negotiation"
+const EventNegotiation event.Name = "telnet.reader.negotiation"
 
 type Negotiation struct {
 	Opt byte

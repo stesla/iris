@@ -83,7 +83,7 @@ func wrap(ctx context.Context, c net.Conn) *conn {
 	cc.readNoEnc = &reader{in: c, ctx: cc}
 	cc.writeNoEnc = &writer{out: c, ctx: cc}
 	setEncoding(cc, ASCII)
-	dispatcher.Listen(EventNegotation, options)
+	dispatcher.Listen(EventNegotiation, options)
 	dispatcher.ListenFunc(EventSend, cc.handleSend)
 	return cc
 }
@@ -235,7 +235,7 @@ func (r *reader) Read(p []byte) (n int, err error) {
 				r.ds = decodeByte
 			}
 		case decodeOptionNegotation:
-			dispatch(r.ctx, event.Event{Name: EventNegotation, Data: Negotiation{Cmd: r.cmd, Opt: buf[0]}})
+			dispatch(r.ctx, event.Event{Name: EventNegotiation, Data: Negotiation{Cmd: r.cmd, Opt: buf[0]}})
 			r.ds = decodeByte
 		case decodeSB:
 			switch buf[0] {

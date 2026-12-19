@@ -162,7 +162,7 @@ func TestReadCommand(t *testing.T) {
 			capturedEvent = "go ahead"
 			return nil
 		})
-		telnet.Dispatcher.ListenFunc(EventNegotation, captureEvent)
+		telnet.Dispatcher.ListenFunc(EventNegotiation, captureEvent)
 		telnet.Dispatcher.ListenFunc(EventSubnegotiation, captureEvent)
 		buf := make([]byte, bufsize)
 		n, err := telnet.Read(buf)
