@@ -227,6 +227,9 @@ func (*CharsetHandler) getEncoding(name []byte) encoding.Encoding {
 	case "US-ASCII":
 		return ASCII
 	default:
+		// Ignoring the error here as this function simply returns a
+		// nil encoding in the case of an error, and callers of this
+		// method are aware of that behavior.
 		enc, _ := ianaindex.IANA.Encoding(s)
 		return enc
 	}
